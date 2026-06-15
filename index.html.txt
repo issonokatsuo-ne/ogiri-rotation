@@ -1,0 +1,303 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大喜利ローテーション管理ツール</title>
+    <style>
+        :root {
+            --primary-color: #3498db;
+            --success-color: #2ecc71;
+            --danger-color: #e74c3c;
+            --bg-color: #f8f9fa;
+            --panel-bg: #ffffff;
+        }
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 20px;
+        }
+        h1 {
+            grid-column: 1 / -1;
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+        .panel {
+            background: var(--panel-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        /* 左側：参加者管理 */
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+        button {
+            padding: 8px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .btn-primary { background-color: var(--primary-color); color: white; }
+        .btn-success { background-color: var(--success-color); color: white; font-size: 18px; padding: 12px 24px; }
+        .btn-danger { background-color: var(--danger-color); color: white; padding: 4px 8px; font-size: 12px; }
+        
+        .member-list {
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #eee;
+            border-radius: 4px;
+        }
+        .member-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        .member-item:last-child { border-bottom: none; }
+        .member-info { display: flex; gap: 15px; align-items: center; }
+        .count-badge {
+            background: #e0e0e0;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .skip-label { font-size: 12px; color: #666; display: flex; align-items: center; gap: 3px; }
+
+        /* 右側：メインステージ */
+        .stage-controls {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #eee;
+        }
+        .select-group { display: flex; align-items: center; gap: 5px; font-weight: bold; }
+        select { padding: 6px; font-size: 16px; }
+
+        .stage-title {
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #2c3e50;
+        }
+        .stage-members {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .stage-card {
+            background: #eef2f7;
+            border-left: 5px solid var(--primary-color);
+            padding: 20px;
+            border-radius: 4px;
+            text-align: center;
+            font-size: 22px;
+            font-weight: bold;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .empty-stage {
+            grid-column: 1 / -1;
+            text-align: center;
+            color: #999;
+            padding: 4px;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+<h1>大喜利ローテーションマネージャー</h1>
+
+<div class="container">
+    <div class="panel">
+        <h2>参加者登録 (<span id="total-count">0</span>人)</h2>
+        <div class="input-group">
+            <input type="text" id="member-input" placeholder="参加者の名前を入力" onkeydown="if(event.key==='Enter')addMember()">
+            <button class="btn-primary" onclick="addMember()">追加</button>
+        </div>
+        <div class="member-list" id="member-list">
+            </div>
+    </div>
+
+    <div class="panel">
+        <div class="stage-controls">
+            <div class="select-group">
+                <label for="group-size">登壇人数：</label>
+                <select id="group-size">
+                    <option value="4">4人</option>
+                    <option value="5">5人</option>
+                    <option value="6" selected>6人</option>
+                    <option value="7">7人</option>
+                    <option value="8">8人</option>
+                </select>
+            </div>
+            <button class="btn-success" onclick="nextRotation()">次の組を選出 ＞</button>
+        </div>
+
+        <div>
+            <div class="stage-title">🎤 現在のステージ登壇者</div>
+            <div class="stage-members" id="stage-members">
+                <div class="empty-stage">「次の組を選出」ボタンを押してください</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 参加者データの管理配列
+    // { id: 数値, name: 文字列, count: 数値, isSkip: 布録値 }
+    let members = [];
+    let memberIdCounter = 0;
+    let lastPickedIds = []; // 直前に選出された人のID（連続出場防止用）
+
+    // メンバー追加
+    function addMember() {
+        const input = document.getElementById('member-input');
+        const name = input.value.trim();
+        if (name === '') return;
+
+        members.push({
+            id: memberIdCounter++,
+            name: name,
+            count: 0,
+            isSkip: false
+        });
+
+        input.value = '';
+        updateMemberDOM();
+    </div>
+
+    // メンバー削除
+    function removeMember(id) {
+        members = members.filter(m => m.id !== id);
+        lastPickedIds = lastPickedIds.filter(pid => pid !== id);
+        updateMemberDOM();
+    }
+
+    // スキップ（見学）切り替え
+    function toggleSkip(id) {
+        const member = members.find(m => m.id === id);
+        if (member) {
+            member.isSkip = !member.isSkip;
+        }
+        updateMemberDOM();
+    }
+
+    // 参加者一覧の画面更新
+    function updateMemberDOM() {
+        const listContainer = document.getElementById('member-list');
+        const totalCountSpan = document.getElementById('total-count');
+        listContainer.innerHTML = '';
+        totalCountSpan.textContent = members.length;
+
+        // 出場回数が少ない順、同数の場合は名前順で並び替えて表示（管理しやすくするため）
+        const displayList = [...members].sort((a, b) => a.count - b.count);
+
+        displayList.forEach(m => {
+            const item = document.createElement('div');
+            item.className = 'member-item';
+            if (m.isSkip) item.style.opacity = '0.5';
+
+            item.innerHTML = `
+                <div class="member-info">
+                    <span class="count-badge">${m.count}回</span>
+                    <span style="font-weight: bold; ${m.isSkip ? 'text-decoration: line-through;' : ''}">${m.name}</span>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <label class="skip-label">
+                        <input type="checkbox" ${m.isSkip ? 'checked' : ''} onchange="toggleSkip(${m.id})"> 見学
+                    </label>
+                    <button class="btn-danger" onclick="removeMember(${m.id})">削除</button>
+                </div>
+            `;
+            listContainer.appendChild(item);
+        });
+    }
+
+    // 次のローテーションを選出するメインロジック
+    function nextRotation() {
+        const groupSize = parseInt(document.getElementById('group-size').value, 10);
+        
+        // 選出対象となるメンバー（見学中ではない人）
+        const candidates = members.filter(m => !m.isSkip);
+
+        if (candidates.length === 0) {
+            alert('選出可能な参加者がいません。');
+            return;
+        }
+
+        // ロジック：以下の優先度でソートする
+        // 1. 出場回数が少ない人
+        // 2. 直前のステージに出ていない人（連続出場をできるだけ回避）
+        // 3. それでも並んだらランダム
+        const sortedCandidates = [...candidates].sort((a, b) => {
+            if (a.count !== b.count) {
+                return a.count - b.count; 
+            }
+            const aWasPicked = lastPickedIds.includes(a.id);
+            const bWasPicked = lastPickedIds.includes(b.id);
+            if (aWasPicked !== bWasPicked) {
+                return aWasPicked ? 1 : -1; // 直前に出ていない方を優先
+            }
+            return Math.random() - 0.5;
+        });
+
+        // 設定された人数分だけピックアップ
+        const selectedMembers = sortedCandidates.slice(0, groupSize);
+
+        // 画面への出力とカウントアップ処理
+        const stageContainer = document.getElementById('stage-members');
+        stageContainer.innerHTML = '';
+
+        // 次回用の「直前出場リスト」を初期化
+        lastPickedIds = [];
+
+        selectedMembers.forEach(m => {
+            // カウントを1増やす
+            const originalMember = members.find(org => org.id === m.id);
+            if (originalMember) {
+                originalMember.count++;
+                lastPickedIds.push(originalMember.id);
+            }
+
+            // ステージカードの生成
+            const card = document.createElement('div');
+            card.className = 'stage-card';
+            card.textContent = m.name;
+            stageContainer.appendChild(card);
+        });
+
+        // 回数が更新されたので左側のリストも更新
+        updateMemberDOM();
+    }
+</script>
+
+</body>
+</html>
